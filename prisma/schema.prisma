@@ -7,14 +7,211 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String?  @db.VarChar(100)
+  email     String?  @unique @db.VarChar(100)
+  password  String?  @db.VarChar(255)
+  role      String   @default("customer") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  orders    Order[]
+  reviews   Review[]
+  carts     Cart[]
+  addresses Address[]
+  wishlists Wishlist[]
+
+  @@map("users")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(100)
+  description String?
+
+  products    Product[]
+
+  @@map("categories")
+}
+
 model Product {
-  id          Int     @id @default(autoincrement())
-  name        String
-  description String
-  price       Int
-  stock       Int
-  imageUrl    String  @map("image_url")
-  categoryId  Int     @map("category_id")
+  id           Int       @id @default(autoincrement())
+  name         String    @db.VarChar(200)
+  description  String?
+  price        Decimal   @default(0) @db.Decimal(10, 2)
+  stock        Int       @default(0)
+  imageUrl     String?   @map("image_url")
+  categoryId   Int?      @map("category_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  comparePrice Int?      @map("compare_price")
+  slug         String?   @db.Text
+  rating       Decimal   @default(0) @db.Decimal(2, 1)
+  reviewCount  Int       @default(0) @map("review_count")
+
+  category     Category? @relation(fields: [categoryId], references: [id])
+  images       ProductImage[]
+  orderItems   OrderItem[]
+  reviews      Review[]
+  cartItems    CartItem[]
+  wishlistItems WishlistItem[]
+
+  @@index([categoryId])
+  @@index([createdAt])
+  @@unique([slug])
 
   @@map("products")
+}
+
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  productId Int?    @map("product_id")
+  imageUrl  String? @map("image_url")
+
+  product   Product? @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+model Order {
+  id         Int      @id @default(autoincrement())
+  userId     Int?     @map("user_id")
+  totalPrice Decimal  @default(0) @map("total_price") @db.Decimal(10, 2)
+  status     String   @default("pending") @db.VarChar(50)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user       User?    @relation(fields: [userId], references: [id])
+  items      OrderItem[]
+  payments   Payment[]
+
+  @@index([userId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        Int      @id @default(autoincrement())
+  orderId   Int?     @map("order_id")
+  productId Int?     @map("product_id")
+  quantity  Int?     // constraint sẽ enforce ở DB migration
+  price     Decimal? @db.Decimal(10, 2)
+
+  order     Order?   @relation(fields: [orderId], references: [id])
+  product   Product? @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  productId Int?     @map("product_id")
+  userId    Int?     @map("user_id")
+  userName  String?  @map("user_name") @db.Text
+  rating    Int?     // constraint sẽ enforce ở DB migration
+  comment   String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product   Product? @relation(fields: [productId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([productId])
+  @@unique([productId, userId])
+  @@map("reviews")
+}
+
+model Cart {
+  id        Int      @id @default(autoincrement())
+  userId    Int?     @map("user_id")
+  status    String   @default("active") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  user      User?    @relation(fields: [userId], references: [id])
+  items     CartItem[]
+
+  @@index([userId])
+  @@map("carts")
+}
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  cartId    Int      @map("cart_id")
+  productId Int      @map("product_id")
+  quantity  Int      @default(1)
+  unitPrice Decimal  @default(0) @map("unit_price") @db.Decimal(10, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model Address {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  fullName   String   @map("full_name") @db.VarChar(200)
+  phone      String   @db.VarChar(30)
+  line1      String   @db.VarChar(255)
+  line2      String?  @db.VarChar(255)
+  ward       String?  @db.VarChar(100)
+  district   String?  @db.VarChar(100)
+  province   String?  @db.VarChar(100)
+  country    String   @default("VN") @db.VarChar(2)
+  postalCode String?  @map("postal_code") @db.VarChar(20)
+  isDefault  Boolean  @default(false) @map("is_default")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Payment {
+  id          Int      @id @default(autoincrement())
+  orderId     Int      @map("order_id")
+  provider    String   @db.VarChar(50)
+  amount      Decimal  @default(0) @db.Decimal(10, 2)
+  currency    String   @default("VND") @db.VarChar(10)
+  status      String   @default("pending") @db.VarChar(30)
+  providerRef String?  @map("provider_ref") @db.VarChar(200)
+  payloadJson Json?    @map("payload_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+  paidAt      DateTime? @map("paid_at")
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([providerRef])
+  @@map("payments")
+}
+
+model Wishlist {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     WishlistItem[]
+
+  @@index([userId])
+  @@map("wishlists")
+}
+
+model WishlistItem {
+  id         Int      @id @default(autoincrement())
+  wishlistId Int      @map("wishlist_id")
+  productId  Int      @map("product_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  wishlist   Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id])
+
+  @@unique([wishlistId, productId])
+  @@index([productId])
+  @@map("wishlist_items")
 }
